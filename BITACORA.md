@@ -485,6 +485,43 @@ DBSCAN encontró solamente un grupo y no logró separar mis tres clases original
 Esta prueba queda pendiente porque todavía falta integrar el archivo `anomalias.csv` con los datos normales. Es necesario realizar esa comparación para conocer cuántas de las piezas raras fueron identificadas como ruido.
 
 
+### Bloque 2: DBSCAN, agrupar por densidad
+
+**1. Tabla de valores de `eps` y resultados**
+
+Al ejecutar DBSCAN probé diferentes valores de `eps`, manteniendo `min_samples = 5`. Estos fueron los resultados:
+
+| eps | Grupos encontrados | Puntos de ruido |
+|---:|---:|---:|
+| 1.5 | 1 | 33 |
+| 2.0 | 1 | 17 |
+| 2.5 | 1 | 9 |
+| 3.0 | 1 | 8 |
+| 3.5 | 1 | 7 |
+| 4.0 | 1 | 4 |
+
+Elegí `eps = 2.5` porque encontró un grupo y marcó 9 datos normales como ruido. Con este valor se pudieron conservar la mayoría de los datos dentro del grupo principal y separar algunos puntos que estaban más alejados.
+
+**2. ¿Cuántos grupos encontró DBSCAN y coincide con mis tres clases?**
+
+Con los datos normales, DBSCAN encontró un solo grupo, por lo que no separó las tres clases originales (`tapado`, `mal_tapado` y `no_tapado`). También marcó 9 datos como ruido.
+
+Esto significa que el algoritmo encontró una zona principal donde se concentran la mayoría de mis datos, pero no logró distinguir las tres clases como lo hace mi clasificación original.
+
+**3. ¿Cuántas piezas raras quedaron marcadas como ruido?**
+
+Para realizar esta prueba se creó un archivo llamado `anomalias.csv`, que contiene 6 ventanas de lecturas simuladas, con 200 muestras cada una. Esto se hizo porque no se contaba con nuevas mediciones del sensor.
+
+Después calculé sus características utilizando las mismas fórmulas de `features.py` y junté esos datos con los registros normales para analizarlos con DBSCAN.
+
+El resultado fue que las 6 ventanas simuladas quedaron marcadas como ruido (`-1`). Esto indica que el algoritmo identificó que estos datos estaban alejados del grupo principal.
+
+
+
+
+
+
+
 
 
 

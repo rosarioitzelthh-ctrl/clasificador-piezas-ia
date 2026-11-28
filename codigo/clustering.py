@@ -7,7 +7,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.cluster import KMeans, DBSCAN
 from sklearn.decomposition import PCA
 import os
-
+import numpy as np
 # ========================================
 # LEER Y PREPARAR LOS DATOS
 # ========================================
@@ -183,6 +183,130 @@ plt.savefig(
 plt.show()
 
 print("\nGrafica DBSCAN guardada en figuras/clustering.png")
+
+
+
+# ========================================
+# BLOQUE 3: PRUEBA CON ANOMALIAS SIMULADAS
+# ========================================
+
+print("\n========================================")
+print("   PRUEBA CON ANOMALIAS SIMULADAS")
+print("========================================")
+
+# Cargar las muestras simuladas
+anomalias = pd.read_csv('datos/anomalias.csv')
+
+# Calcular las mismas características que en features.py
+filas_anomalias = []
+
+for ventana, grupo in anomalias.groupby('ventana'):
+
+    x = grupo['valor'].values
+
+    media = x.mean()
+    desv = x.std()
+    minimo = x.min()
+    maximo = x.max()
+    rango = maximo - minimo
+    energia = np.sum(x ** 2)
+    duracion = np.sum(np.abs(x) > 5)
+
+    espectro = np.abs(np.fft.rfft(x))[1:]
+    frecuencias = np.fft.rfftfreq(len(x), 1 / 100)[1:]
+
+    if len(espectro) > 0:
+        f_dominante = frecuencias[np.argmax(espectro)]
+    else:
+        f_dominante = 0
+
+    if np.sum(espectro) > 0:
+        centroide = np.sum(frecuencias * espectro) / np.sum(espectro)
+    else:
+        centroide = 0
+
+    energia_espectral = np.sum(espectro ** 2)
+
+    banda_baja = np.sum(
+        espectro[(frecuencias >= 0) & (frecuencias < 10)] ** 2
+    )
+
+    banda_media = np.sum(
+        espectro[(frecuencias >= 10) & (frecuencias < 25)] ** 2
+    )
+
+    banda_alta = np.sum(
+        espectro[(frecuencias >= 25) & (frecuencias <= 50)] ** 2
+    )
+
+    filas_anomalias.append({
+        'ventana': ventana,
+        'media': media,
+        'desv': desv,
+        'minimo': minimo,
+        'maximo': maximo,
+        'rango': rango,
+        'energia': energia,
+        'duracion': duracion,
+        'f_dominante': f_dominante,
+        'centroide': centroide,
+        'energia_espectral': energia_espectral,
+        'banda_baja': banda_baja,
+        'banda_media': banda_media,
+        'banda_alta': banda_alta,
+        'etiqueta': 'simulada'
+    })
+
+features_anomalias = pd.DataFrame(filas_anomalias)
+
+# Seleccionar las mismas columnas de características
+X_anomalias = features_anomalias.drop(
+    columns=['ventana', 'etiqueta']
+)
+
+# Combinar datos normales y simulados
+X_combinado = pd.concat(
+    [X, X_anomalias],
+    ignore_index=True
+)
+
+# Usar el escalador ajustado con los datos normales
+X_combinado_esc = escalador.transform(X_combinado)
+
+# Ejecutar DBSCAN con los datos combinados
+dbscan_combinado = DBSCAN(
+    eps=eps_elegido,
+    min_samples=5
+)
+
+grupos_combinados = dbscan_combinado.fit_predict(
+    X_combinado_esc
+)
+
+# Separar los resultados de las muestras simuladas
+cantidad_normales = len(X)
+
+resultados_anomalias = grupos_combinados[cantidad_normales:]
+
+anomalias_ruido = np.sum(resultados_anomalias == -1)
+
+print("\nResultados de la prueba:")
+print("Ventanas normales:", len(X))
+print("Ventanas simuladas:", len(X_anomalias))
+print("Grupos encontrados:", len(set(grupos_combinados)) - (1 if -1 in grupos_combinados else 0))
+print("Anomalias simuladas marcadas como ruido:", anomalias_ruido)
+print("Total de anomalias simuladas:", len(X_anomalias))
+
+# Guardar resultados
+features_anomalias['grupo_dbscan'] = resultados_anomalias
+
+features_anomalias.to_csv(
+    'datos/resultados_anomalias.csv',
+    index=False
+)
+
+print("\nResultados guardados en datos/resultados_anomalias.csv")
+
 
 print("\n========================================")
 print("          FIN DEL ANALISIS")
