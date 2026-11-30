@@ -518,6 +518,53 @@ El resultado fue que las 6 ventanas simuladas quedaron marcadas como ruido (`-1`
 
 
 
+# Semana 12 - Autoencoders para detección de anomalías (U3)
+
+### Bloque 1: aprender a copiar para detectar lo raro
+
+**1. ¿Por qué obligar a la red a pasar por un cuello de botella hace que funcione?**
+
+Porque la red tiene que reducir la información y quedarse solamente con los datos más importantes. Después intenta reconstruir los datos originales. De esta manera aprende las características que tienen normalmente las piezas.
+
+**2. ¿Por qué el autoencoder se entrena solo con piezas normales? ¿Qué pasaría si también agregáramos las anómalas?**
+
+Porque queremos que aprenda cómo son las piezas que consideramos normales. Cuando recibe datos diferentes, puede tener dificultades para reconstruirlos y así detectarlos como posibles anomalías. Si también entrenáramos con piezas anómalas, podría aprender que esos datos también son normales.
+
+**3. Da un ejemplo concreto de una anomalía que tu clasificador de la semana 7 no podría manejar.**
+
+Un ejemplo sería que el sensor ultrasónico detectara una distancia que nunca apareció durante el entrenamiento. El clasificador podría confundirla con alguna de las tres clases que conoce: `tapado`, `mal_tapado` o `no_tapado`. En cambio, el autoencoder puede detectar que esos datos son diferentes a los que aprendió.
+
+---
+
+### Bloque 2: autoencoder.py y el umbral
+
+**1. ¿Cuál fue el umbral obtenido y por qué se eligió ese percentil?**
+
+El umbral obtenido fue **7.3518**, utilizando el percentil 95. Se eligió porque permite detectar datos que tienen un error de reconstrucción alto, pero también acepta algunas falsas alarmas. Es una forma de encontrar un punto de separación entre los datos normales y los que pueden ser anomalías.
+
+**2. ¿Cuántas anomalías detectó el autoencoder, comparado con DBSCAN?**
+
+El autoencoder detectó **6 de las 6 anomalías simuladas** que se probaron. En el caso de DBSCAN, anteriormente se obtuvieron 9 datos marcados como ruido en el conjunto original. Sin embargo, no se evaluaron exactamente las mismas muestras, por lo que los resultados no son una comparación directa.
+
+**3. ¿Cuántas falsas alarmas produjo sobre las piezas normales?**
+
+Se obtuvieron **2 falsas alarmas de 27 piezas normales** evaluadas. Esto significa que dos piezas normales superaron el umbral y fueron marcadas como posibles anomalías.
+
+**Resultados de la ejecución:**
+
+- Ventanas normales: 90.
+- Características utilizadas: 13.
+- Umbral: 7.3518.
+- Anomalías detectadas: 6 de 6.
+- Falsas alarmas: 2 de 27.
+- Modelo guardado como `detector.pkl`.
+- Gráfica guardada como `figuras/anomalias.png`.
+
+**Conclusión:**
+
+Con esta práctica aprendí que un autoencoder puede reconocer datos diferentes a los que conoce, revisando qué tan bien logra reconstruirlos. En mis resultados detectó las seis anomalías simuladas, aunque también tuvo dos falsas alarmas. Esto me permitió conocer otra forma de identificar piezas fuera de lo normal.
+
+
 
 
 
