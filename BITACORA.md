@@ -640,7 +640,42 @@ El archivo de registro será `datos/registro.csv`.
 
 En esta semana aprendí que un sistema no siempre debe intentar dar una respuesta, especialmente cuando recibe datos que no conoce. Es importante que pueda reconocer cuándo algo está fuera de lo normal y rechazarlo para evitar errores. Con esto, el proyecto se acerca más a un sistema de inspección que puede tomar decisiones y no solamente mostrar resultados.
 
+### Bloque 2: control.py con anomalías
 
+En este bloque actualicé el archivo `control.py` para integrar el detector de anomalías que había entrenado en la Semana 12 junto con el clasificador que ya tenía de semanas anteriores.
+
+Primero agregué la carga de los dos modelos (`modelo.pkl` y `detector.pkl`), cada uno utilizando su propio escalador y sus respectivas columnas.
+
+Después modifiqué el bucle principal para que siga este orden:
+
+1. Capturar 200 muestras del sensor HC-SR04.
+2. Limpiar los datos recibidos.
+3. Calcular las 13 características de la ventana.
+4. Revisar si la pieza es una anomalía utilizando el autoencoder.
+5. Si se detecta una anomalía, enviar la orden de rechazo `R` y no continuar con la clasificación.
+6. Si la pieza es normal, utilizar el clasificador para identificarla.
+7. Revisar que la confianza sea de al menos 60 %. Si es menor, enviar la orden de rechazo.
+8. Si la confianza es suficiente, enviar la orden correspondiente a la clase detectada.
+
+También agregué mensajes para identificar cuándo una pieza es anómala, cuándo tiene poca confianza y cuándo se clasifica normalmente.
+
+#### Tabla de acciones del sistema
+
+| Tipo de pieza | Orden | Respuesta de Arduino |
+|---|---|---|
+| Tapado | A | Muestra CLASIFICACION: TAPADO |
+| Mal tapado | B | Muestra CLASIFICACION: MAL_TAPADO |
+| No tapado | C | Muestra CLASIFICACION: NO_TAPADO |
+| Rechazo | R | Muestra RECHAZO: ANOMALIA O BAJA CONFIANZA |
+| Reposo | 0 | Muestra SISTEMA EN REPOSO |
+
+#### Actualización de control.ino
+
+Se agregó el caso `R` al switch de Arduino para reconocer las piezas rechazadas. De esta manera, Arduino puede distinguir entre las tres clases normales y una pieza que debe rechazarse.
+
+#### Resultado del bloque
+
+Con esta modificación, el sistema ya cuenta con dos revisiones antes de tomar una decisión: primero comprueba si la pieza es anómala y después revisa la confianza del clasificador. Así se evita que el sistema asigne una clase a piezas que no reconoce o que no puede identificar con suficiente seguridad.
 
 
 

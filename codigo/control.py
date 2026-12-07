@@ -1,6 +1,6 @@
 
-# control.py - Bucle de control completo
-# Semana 8 - Arduino y Python
+# control.py - Bucle de control con deteccion de anomalias
+# Semana 13 - Detector + Clasificador
 
 import serial
 import time
@@ -19,23 +19,32 @@ N_MUESTRAS = 200
 
 FS = 100.0
 UMBRAL = 5
+CONFIANZA_MINIMA = 0.6
 
 # ==========================================
-# UBICAR Y CARGAR EL MODELO
+# UBICAR Y CARGAR LOS MODELOS
 # ==========================================
 
 carpeta_codigo = os.path.dirname(os.path.abspath(__file__))
 carpeta_proyecto = os.path.dirname(carpeta_codigo)
 
-ruta_modelo = os.path.join(
-    carpeta_proyecto, 'modelo.pkl'
-)
+ruta_modelo = os.path.join(carpeta_proyecto, 'modelo.pkl')
+ruta_detector = os.path.join(carpeta_proyecto, 'detector.pkl')
 
-paquete = joblib.load(ruta_modelo)
+# Cargar clasificador
+clas = joblib.load(ruta_modelo)
 
-modelo = paquete['modelo']
-escalador = paquete['escalador']
-columnas = paquete['columnas']
+modelo = clas['modelo']
+escalador = clas['escalador']
+columnas = clas['columnas']
+
+# Cargar detector de anomalias
+det = joblib.load(ruta_detector)
+
+autoencoder = det['autoencoder']
+escalador_det = det['escalador']
+columnas_det = det['columnas']
+umbral_det = det['umbral']
 
 # ==========================================
 # 1. CAPTURAR VENTANA
@@ -53,7 +62,6 @@ def capturar_ventana(ser, n):
 
         try:
             valor = float(linea)
-
             muestras.append(valor)
 
         except ValueError:
@@ -70,19 +78,15 @@ def limpiar(ventana):
 
     datos = pd.Series(ventana)
 
-    # Eliminar valores fuera del rango
     datos = datos[
         (datos > 0) & (datos <= 400)
     ]
 
-    # Aplicar media movil de 5 muestras
     filtrado = datos.rolling(
         window=5,
         center=True
     ).mean()
 
-    # Conservar las mismas filas que
-    # sobreviven al proceso de limpiar.py
     datos_limpios = datos[filtrado.notna()]
 
     return datos_limpios.to_numpy()
@@ -99,7 +103,6 @@ def calcular_features(ventana):
     if len(x) < 2:
         raise ValueError("Ventana insuficiente")
 
-    # Caracteristicas de tiempo
     media = x.mean()
     desv = x.std()
     minimo = x.min()
@@ -108,14 +111,12 @@ def calcular_features(ventana):
     energia = np.sum(x ** 2)
     duracion = np.sum(np.abs(x) > UMBRAL)
 
-    # Transformada de Fourier
     espectro = np.abs(np.fft.rfft(x))[1:]
 
     frecuencias = np.fft.rfftfreq(
         len(x), 1 / FS
     )[1:]
 
-    # Frecuencia dominante
     if len(espectro) > 0:
         f_dominante = frecuencias[
             np.argmax(espectro)
@@ -123,7 +124,6 @@ def calcular_features(ventana):
     else:
         f_dominante = 0
 
-    # Centroide espectral
     if np.sum(espectro) > 0:
         centroide = np.sum(
             frecuencias * espectro
@@ -131,10 +131,8 @@ def calcular_features(ventana):
     else:
         centroide = 0
 
-    # Energia espectral
     energia_espectral = np.sum(espectro ** 2)
 
-    # Bandas de frecuencia
     banda_baja = np.sum(
         espectro[
             (frecuencias >= 0) &
@@ -180,7 +178,8 @@ def calcular_features(ventana):
 ordenes = {
     'tapado': b'A',
     'mal_tapado': b'B',
-    'no_tapado': b'C'
+    'no_tapado': b'C',
+    'rechazo': b'R'
 }
 
 
@@ -189,7 +188,7 @@ ordenes = {
 # ==========================================
 
 print("======================================")
-print("       SISTEMA DE CLASIFICACION")
+print(" SISTEMA DE CONTROL CON ANOMALIAS")
 print("======================================")
 
 ser = serial.Serial(
@@ -201,6 +200,10 @@ ser = serial.Serial(
 time.sleep(2)
 
 print("Arduino conectado.")
+print("Detector de anomalias cargado.")
+print("Clasificador cargado.")
+print("Confianza minima:", CONFIANZA_MINIMA)
+print("Umbral de anomalias:", umbral_det)
 print("Sistema en funcionamiento.")
 print("Presiona Ctrl+C para detener.")
 
@@ -215,48 +218,117 @@ try:
 
         print("\nCapturando pieza...")
 
-        # 1. Capturar
+        # 1. CAPTURAR
         ventana = capturar_ventana(
             ser, N_MUESTRAS
         )
 
-        # 2. Limpiar
+        # 2. LIMPIAR
         ventana = limpiar(ventana)
 
         if len(ventana) < 2:
             print("Lecturas insuficientes.")
             ser.write(b'0')
+            ser.flush()
             continue
 
-        # 3. Calcular caracteristicas
+        # 3. CALCULAR CARACTERISTICAS
         f = calcular_features(ventana)
 
-        X = pd.DataFrame([f])[columnas]
+        # ==================================
+        # 4. DETECTAR ANOMALIAS PRIMERO
+        # ==================================
 
-        # 4. Clasificar
-        X_esc = escalador.transform(X)
+        X_det = pd.DataFrame([f])[columnas_det]
 
-        etiqueta = modelo.predict(X_esc)[0]
+        X_det_esc = escalador_det.transform(X_det)
 
-        # 5. Enviar orden
-        if etiqueta in ordenes:
+        reconstruido = autoencoder.predict(
+            X_det_esc,
+            verbose=0
+        )
 
-            ser.write(ordenes[etiqueta])
+        error = np.mean(
+            (X_det_esc - reconstruido) ** 2
+        )
+
+        print("Error de reconstruccion:", round(error, 4))
+
+        # Si es anomala, rechazar y no clasificar
+        if error > umbral_det:
+
+            print("ANOMALIA DETECTADA")
+            print("La pieza sera rechazada.")
+
+            ser.write(ordenes['rechazo'])
             ser.flush()
-
-            print("Clasificacion:", etiqueta)
-            print("Orden enviada:", ordenes[etiqueta].decode())
 
             time.sleep(0.5)
 
-            # Regresar a reposo
             ser.write(b'0')
+            ser.flush()
+
+            continue
+
+        print("Pieza normal. Continuando con clasificacion.")
+
+        # ==================================
+        # 5. CLASIFICAR
+        # ==================================
+
+        X_cla = pd.DataFrame([f])[columnas]
+
+        X_cla_esc = escalador.transform(X_cla)
+
+        probabilidades = modelo.predict_proba(
+            X_cla_esc
+        )[0]
+
+        confianza = probabilidades.max()
+
+        indice = probabilidades.argmax()
+
+        etiqueta = modelo.classes_[indice]
+
+        # ==================================
+        # 6. REVISAR CONFIANZA
+        # ==================================
+
+        if confianza < CONFIANZA_MINIMA:
+
+            print("CLASIFICACION DUDOSA")
+            print("Clase probable:", etiqueta)
+            print("Confianza:", f"{confianza:.0%}")
+            print("Pieza rechazada.")
+
+            ser.write(ordenes['rechazo'])
             ser.flush()
 
         else:
 
-            print("Clase desconocida:", etiqueta)
-            ser.write(b'0')
+            print("Clasificacion:", etiqueta)
+            print("Confianza:", f"{confianza:.0%}")
+
+            if etiqueta in ordenes:
+
+                ser.write(ordenes[etiqueta])
+                ser.flush()
+
+                print("Orden enviada:", ordenes[etiqueta].decode())
+
+            else:
+
+                print("Clase desconocida. Rechazando pieza.")
+
+                ser.write(ordenes['rechazo'])
+                ser.flush()
+
+        # Regresar a reposo
+        time.sleep(0.5)
+
+        ser.write(b'0')
+        ser.flush()
+
 
 except KeyboardInterrupt:
 
