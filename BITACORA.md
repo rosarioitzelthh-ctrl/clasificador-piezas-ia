@@ -565,6 +565,85 @@ Se obtuvieron **2 falsas alarmas de 27 piezas normales** evaluadas. Esto signifi
 Con esta práctica aprendí que un autoencoder puede reconocer datos diferentes a los que conoce, revisando qué tan bien logra reconstruirlos. En mis resultados detectó las seis anomalías simuladas, aunque también tuvo dos falsas alarmas. Esto me permitió conocer otra forma de identificar piezas fuera de lo normal.
 
 
+# Semana 13 - La anomalía como señal de control (U3)
+
+### Antes de la clase
+
+### Bloque 1: Qué hace un sistema cuando no sabe
+
+**Diagrama de decisión**
+
+El sistema comienza recibiendo los datos de una pieza. Primero revisa si es una anomalía y, si no encuentra algo fuera de lo normal, pasa al clasificador para identificar el tipo de pieza.
+
+```text
+             Llega una pieza
+                    |
+                    v
+          Detector de anomalías
+                    |
+              ¿Es anómala?
+               /       \
+             Sí         No
+             |           |
+             v           v
+          RECHAZO    Clasificador
+                         |
+                         v
+                  Revisar confianza
+                         |
+                  ¿Menor a 0.6?
+                    /       \
+                  Sí         No
+                  |           |
+                  v           v
+               RECHAZO   Revisar clase
+                            |
+                 +----------+----------+
+                 |          |          |
+                 v          v          v
+               Tapado   Mal tapado  No tapado
+```
+
+**¿Qué hace mi sistema cuando encuentra una anomalía y por qué elegí esa acción?**
+
+Cuando el detector encuentra una anomalía, el sistema debe rechazar la pieza para evitar que continúe como si fuera una pieza normal. Elegí esta acción porque es mejor detener o separar una pieza que no se reconoce, en lugar de arriesgarse a clasificarla incorrectamente. También permite revisar esos casos después.
+
+**¿Por qué el detector de anomalías va antes que el clasificador?**
+
+Porque primero necesitamos saber si los datos de la pieza son normales o si tienen algo diferente. El clasificador solamente conoce tres tipos de piezas: tapado, mal tapado y no tapado. Si recibe algo que no conoce, podría asignarle una clase equivocada. Por eso primero se utiliza el detector y después el clasificador.
+
+**Ejemplo de una pieza que pasaría el detector de anomalías, pero debería rechazarse por baja confianza.**
+
+Una pieza puede tener datos normales y pasar el detector de anomalías, pero sus características pueden parecerse a dos clases diferentes.
+
+Por ejemplo, el clasificador podría dar estos resultados:
+
+- Tapado: 45 %
+- Mal tapado: 40 %
+- No tapado: 15 %
+
+En este caso, la confianza más alta es de 45 %, que está por debajo del límite de 60 %. Por lo tanto, el sistema debe rechazar la pieza porque no tiene suficiente seguridad para decidir a qué clase pertenece.
+
+### Bloque 2: Integración del detector en el sistema de control
+
+En este bloque se integrará el detector de anomalías con el programa de control, para que el sistema no solamente muestre resultados en pantalla, sino que también pueda tomar decisiones dependiendo de los datos recibidos.
+
+El objetivo es que primero se revisen las anomalías y después se clasifiquen las piezas normales. Cuando se encuentre una anomalía o una clasificación con poca confianza, el sistema deberá rechazarla.
+
+### Bloque extra: Registro de anomalías
+
+Se agregará un registro para guardar los datos de las anomalías encontradas durante las pruebas. Esto permitirá revisar los resultados posteriormente y conocer cuándo el sistema recibió información diferente a la que utilizó durante su entrenamiento.
+
+El archivo de registro será `datos/registro.csv`.
+
+### Conclusión
+
+En esta semana aprendí que un sistema no siempre debe intentar dar una respuesta, especialmente cuando recibe datos que no conoce. Es importante que pueda reconocer cuándo algo está fuera de lo normal y rechazarlo para evitar errores. Con esto, el proyecto se acerca más a un sistema de inspección que puede tomar decisiones y no solamente mostrar resultados.
+
+
+
+
+
 
 
 
